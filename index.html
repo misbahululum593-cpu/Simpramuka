@@ -1,0 +1,479 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:css='false' b:defaultwidgetversion='2' b:js='false' b:layoutsVersion='3' b:responsive='true' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIM-PRAMUKA Gudep 18.101/18.102 SMKN 6 Jember</title>
+  <b:skin><![CDATA[/* Reset Blogger Default CSS */ body{margin:0;padding:0;} ]]></b:skin>
+  
+  <!-- Tailwind CSS & FontAwesome -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  
+  <!-- Chart.js, JsBarcode, Html5-QRCode, SheetJS -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Firebase SDK Compat (Aman untuk Blogger) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      body { background: white !important; }
+    }
+    .sidebar-scroll::-webkit-scrollbar { width: 5px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased">
+  <!-- Section wajib Blogger agar Tema bisa disimpan -->
+  <b:section id='main-blogger-hidden' showaddelement='no' style='display:none;'></b:section>
+
+  <!-- Container Utama Aplikasi -->
+  <div id="app" class="min-h-screen flex flex-col">
+    <div class="flex items-center justify-center min-h-screen bg-slate-900 text-white">
+      <div class="text-center p-6">
+        <i class="fas fa-circle-notch fa-spin text-4xl text-blue-500 mb-3"></i>
+        <p class="text-sm text-slate-300">Memuat Sistem Administrasi Pramuka SMKN 6 Jember...</p>
+      </div>
+    </div>
+  </div>
+
+<script>
+//<![CDATA[
+(function() {
+  // =========================================================================
+  // 1. KONFIGURASI FIREBASE (Ganti dengan Config Proyek Firebase Anda)
+  // =========================================================================
+  const firebaseConfig = {
+  apiKey: "AIzaSyBP2cX3z_SLhC3wWzZdQMemvJFyGeyrx6c",
+  authDomain: "simpramuka.firebaseapp.com",
+  projectId: "simpramuka",
+  storageBucket: "simpramuka.firebasestorage.app",
+  messagingSenderId: "683012969188",
+  appId: "1:683012969188:web:cae63243442a39aac652f1"
+  };
+
+  let db = null;
+  let auth = null;
+  let isFirebaseConnected = false;
+
+  // Inisialisasi Aman (Tidak akan menyebabkan layar putih jika config belum diisi)
+  try {
+    if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("ISI_")) {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      db = firebase.firestore();
+      auth = firebase.auth();
+      isFirebaseConnected = true;
+    }
+  } catch (e) {
+    console.warn("Firebase belum dikonfigurasi atau gagal terhubung, beralih ke mode penyimpanan lokal sementara:", e);
+  }
+
+  // =========================================================================
+  // 2. STATE & DATA DEFAULT APLIKASI
+  // =========================================================================
+  const defaultSettings = {
+    namaPangkalan: "SMK NEGERI 6 JEMBER",
+    noGudep: "18.101 / 18.102",
+    alamat: "Jl. PB. Sudirman No. 114 Tanggul - Jember",
+    namaKepsek: "Drs. H. Suprayitno, M.Pd.",
+    namaPembina: "Ahmad Fauzi, S.Pd.",
+    namaAmbalan: "Raden Wijaya & Tribhuwana Tunggadewi",
+    jamMasuk: "14:30",
+    jamPulang: "17:00",
+    waGrupOrtu: "https://chat.whatsapp.com/",
+    templateSurat: "Yang bertanda tangan di bawah ini Pembina Gugus Depan {noGudep} Pangkalan {namaPangkalan}, menerangkan bahwa:\n\nNama Lengkap : {nama}\nNTA          : {nta}\nKelas        : {kelas}\n\nTelah menyelesaikan seluruh ujian kecakapan dan dinyatakan LULUS / TUNTAS menempuh {jenisSurat} ({detailTingkatan}) sesuai pedoman Sistem Administrasi Gerakan Pramuka.\n\nDemikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya."
+  };
+
+  let state = {
+    currentUser: JSON.parse(localStorage.getItem("pramuka_user") || "null"),
+    activeTab: "dashboard",
+    settings: JSON.parse(localStorage.getItem("pramuka_settings")) || defaultSettings,
+    users: JSON.parse(localStorage.getItem("pramuka_users")) || [
+      { id: "u1", username: "kepsek", password: "123", nama: "Kamabigus SMKN 6 Jember", role: "kepsek", jabatan: "Kepala Sekolah" },
+      { id: "u2", username: "pradana", password: "123", nama: "Pradana Ambalan", role: "pengurus", jabatan: "Pengurus Inti" }
+    ],
+    anggota: JSON.parse(localStorage.getItem("pramuka_anggota")) || [
+      { id: "a1", nta: "13.09.18.101.001", nama: "Budi Santoso", jk: "L", kelas: "XI TKJ 1", tingkatan: "Penegak Bantara", noHpOrtu: "081234567890", foto: "" },
+      { id: "a2", nta: "13.09.18.102.002", nama: "Siti Aminah", jk: "P", kelas: "XI AKL 2", tingkatan: "Penegak Laksana", noHpOrtu: "081298765432", foto: "" }
+    ],
+    presensi: JSON.parse(localStorage.getItem("pramuka_presensi")) || [],
+    proker: JSON.parse(localStorage.getItem("pramuka_proker")) || [],
+    suratKet: JSON.parse(localStorage.getItem("pramuka_surat_ket")) || [],
+    kas: JSON.parse(localStorage.getItem("pramuka_kas")) || [],
+    suratAgenda: JSON.parse(localStorage.getItem("pramuka_surat_agenda")) || [],
+    inventaris: JSON.parse(localStorage.getItem("pramuka_inventaris")) || [],
+    peminjaman: JSON.parse(localStorage.getItem("pramuka_peminjaman")) || [],
+    scanMode: "masuk",
+    scannerActive: false
+  };
+
+  let html5QrCode = null;
+  let chartInstance = null;
+
+  // =========================================================================
+  // 3. SINKRONISASI DATA FIREBASE & LOCALSTORAGE
+  // =========================================================================
+  function syncLocal() {
+    localStorage.setItem("pramuka_settings", JSON.stringify(state.settings));
+    localStorage.setItem("pramuka_users", JSON.stringify(state.users));
+    localStorage.setItem("pramuka_anggota", JSON.stringify(state.anggota));
+    localStorage.setItem("pramuka_presensi", JSON.stringify(state.presensi));
+    localStorage.setItem("pramuka_proker", JSON.stringify(state.proker));
+    localStorage.setItem("pramuka_surat_ket", JSON.stringify(state.suratKet));
+    localStorage.setItem("pramuka_kas", JSON.stringify(state.kas));
+    localStorage.setItem("pramuka_surat_agenda", JSON.stringify(state.suratAgenda));
+    localStorage.setItem("pramuka_inventaris", JSON.stringify(state.inventaris));
+    localStorage.setItem("pramuka_peminjaman", JSON.stringify(state.peminjaman));
+  }
+
+  function initFirebaseListeners() {
+    if (!isFirebaseConnected || !db) return;
+    const collections = [
+      { col: "users", key: "users" },
+      { col: "anggota", key: "anggota" },
+      { col: "presensi", key: "presensi" },
+      { col: "proker", key: "proker" },
+      { col: "surat_keterangan", key: "suratKet" },
+      { col: "kas", key: "kas" },
+      { col: "surat_agenda", key: "suratAgenda" },
+      { col: "inventaris", key: "inventaris" },
+      { col: "peminjaman_inventaris", key: "peminjaman" }
+    ];
+
+    collections.forEach(item => {
+      db.collection(item.col).onSnapshot(snap => {
+        state[item.key] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        syncLocal();
+        if (state.currentUser) renderApp();
+      }, err => console.warn("Listener " + item.col + ":", err.message));
+    });
+
+    db.collection("settings").doc("general").onSnapshot(doc => {
+      if (doc.exists) {
+        state.settings = { ...defaultSettings, ...doc.data() };
+        syncLocal();
+        if (state.currentUser) renderApp();
+      }
+    });
+  }
+
+  async function saveData(colName, stateKey, payload, customId = null) {
+    try {
+      if (isFirebaseConnected && db) {
+        if (customId) {
+          await db.collection(colName).doc(customId).set(payload, { merge: true });
+        } else {
+          await db.collection(colName).add({ ...payload, createdAt: new Date().toISOString() });
+        }
+      } else {
+        const newId = customId || ("loc_" + Date.now());
+        if (colName === "settings") {
+          state.settings = { ...state.settings, ...payload };
+        } else {
+          const idx = state[stateKey].findIndex(x => x.id === newId);
+          if (idx >= 0) state[stateKey][idx] = { ...state[stateKey][idx], ...payload };
+          else state[stateKey].unshift({ id: newId, ...payload });
+        }
+        syncLocal();
+        renderApp();
+      }
+      alert("Data berhasil disimpan!");
+    } catch (err) {
+      console.error(err);
+      alert("Gagal menyimpan data: " + err.message);
+    }
+  }
+
+  async function deleteData(colName, stateKey, id) {
+    if (!confirm("Yakin ingin menghapus data ini secara permanen?")) return;
+    try {
+      if (isFirebaseConnected && db) {
+        await db.collection(colName).doc(id).delete();
+      } else {
+        state[stateKey] = state[stateKey].filter(x => x.id !== id);
+        syncLocal();
+        renderApp();
+      }
+    } catch (err) {
+      alert("Gagal menghapus: " + err.message);
+    }
+  }
+
+  // =========================================================================
+  // 4. OTENTIKASI 3 UNSUR PENGGUNA
+  // =========================================================================
+  window.handleLogin = async function(e) {
+    e.preventDefault();
+    const roleType = document.getElementById("loginRole").value;
+    const userInput = document.getElementById("loginUser").value.trim();
+    const passInput = document.getElementById("loginPass").value.trim();
+
+    if (roleType === "admin") {
+      if (isFirebaseConnected && auth) {
+        try {
+          const cred = await auth.signInWithEmailAndPassword(userInput, passInput);
+          state.currentUser = { nama: "Pembina / Admin Utama", role: "admin", email: cred.user.email };
+          localStorage.setItem("pramuka_user", JSON.stringify(state.currentUser));
+          renderApp();
+        } catch (err) {
+          alert("Login Admin Firebase Gagal: " + err.message);
+        }
+      } else {
+        // Fallback login lokal jika config Firebase belum diisi
+        state.currentUser = { nama: "Pembina / Admin Utama", role: "admin", email: userInput };
+        localStorage.setItem("pramuka_user", JSON.stringify(state.currentUser));
+        renderApp();
+      }
+    } else {
+      const found = state.users.find(u => u.username === userInput && u.password === passInput && u.role === roleType);
+      if (found) {
+        state.currentUser = found;
+        localStorage.setItem("pramuka_user", JSON.stringify(found));
+        renderApp();
+      } else {
+        alert("Username atau Password tidak cocok dengan peran yang dipilih!");
+      }
+    }
+  };
+
+  window.quickDemoLogin = function(role) {
+    const map = {
+      admin: { nama: state.settings.namaPembina, role: "admin", jabatan: "Pembina / Admin Utama" },
+      pengurus: { nama: "Pradana Ambalan", role: "pengurus", jabatan: "Pengurus Inti" },
+      kepsek: { nama: state.settings.namaKepsek, role: "kepsek", jabatan: "Kamabigus / Kepala Sekolah" }
+    };
+    state.currentUser = map[role];
+    localStorage.setItem("pramuka_user", JSON.stringify(state.currentUser));
+    renderApp();
+  };
+
+  window.handleLogout = function() {
+    if (isFirebaseConnected && auth) auth.signOut().catch(() => {});
+    state.currentUser = null;
+    localStorage.removeItem("pramuka_user");
+    renderApp();
+  };
+
+  window.switchTab = function(tab) {
+    if (html5QrCode && state.scannerActive) {
+      html5QrCode.stop().catch(() => {});
+      state.scannerActive = false;
+    }
+    state.activeTab = tab;
+    renderApp();
+  };
+
+  // =========================================================================
+  // 5. AKSI FITUR PRESENSI, BARCODE & WHATSAPP
+  // =========================================================================
+  function getTodayStr() {
+    return new Date().toISOString().split("T")[0];
+  }
+
+  function getNowTimeStr() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  window.prosesScanNta = async function(ntaInput) {
+    const nta = (ntaInput || document.getElementById("manualNtaInput")?.value || "").trim();
+    if (!nta) return alert("Masukkan atau scan kode NTA anggota!");
+    const member = state.anggota.find(a => a.nta === nta);
+    if (!member) return alert("Anggota dengan NTA " + nta + " tidak ditemukan!");
+
+    const today = getTodayStr();
+    const nowTime = getNowTimeStr();
+    const existing = state.presensi.find(p => p.anggotaId === member.id && p.tanggal === today);
+
+    if (state.scanMode === "masuk") {
+      if (existing && existing.jamMasuk) return alert(member.nama + " sudah absen masuk hari ini (" + existing.jamMasuk + ")");
+      const statusMasuk = nowTime <= state.settings.jamMasuk ? "Tepat Waktu" : "Terlambat";
+      await saveData("presensi", "presensi", {
+        tanggal: today,
+        anggotaId: member.id,
+        nta: member.nta,
+        nama: member.nama,
+        jk: member.jk,
+        jamMasuk: nowTime,
+        statusMasuk: statusMasuk,
+        jamPulang: existing?.jamPulang || "",
+        statusPulang: existing?.statusPulang || "",
+        keteranganIzin: ""
+      }, existing?.id || null);
+    } else {
+      if (!existing) return alert(member.nama + " belum melakukan absen datang hari ini!");
+      if (existing.jamPulang) return alert(member.nama + " sudah absen pulang hari ini (" + existing.jamPulang + ")");
+      const statusPulang = nowTime >= state.settings.jamPulang ? "Tepat Waktu" : "Pulang Awal";
+      await saveData("presensi", "presensi", {
+        ...existing,
+        jamPulang: nowTime,
+        statusPulang: statusPulang
+      }, existing.id);
+    }
+  };
+
+  window.setScanMode = function(mode) {
+    state.scanMode = mode;
+    renderApp();
+  };
+
+  window.toggleCameraScanner = function() {
+    const readerEl = document.getElementById("qr-reader");
+    if (!readerEl) return;
+    if (state.scannerActive && html5QrCode) {
+      html5QrCode.stop().then(() => {
+        state.scannerActive = false;
+        renderApp();
+      });
+      return;
+    }
+    html5QrCode = new Html5Qrcode("qr-reader");
+    state.scannerActive = true;
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      (decodedText) => {
+        html5QrCode.stop().then(() => {
+          state.scannerActive = false;
+          window.prosesScanNta(decodedText);
+        });
+      },
+      () => {}
+    ).catch(err => {
+      state.scannerActive = false;
+      alert("Kamera tidak dapat diakses: " + err);
+    });
+  };
+
+  window.simpanIzin = async function(e) {
+    e.preventDefault();
+    const anggotaId = document.getElementById("izinAnggotaId").value;
+    const jenisIzin = document.getElementById("izinJenis").value;
+    const ket = document.getElementById("izinKet").value;
+    const member = state.anggota.find(a => a.id === anggotaId);
+    if (!member) return;
+
+    const today = getTodayStr();
+    const existing = state.presensi.find(p => p.anggotaId === member.id && p.tanggal === today);
+    await saveData("presensi", "presensi", {
+      tanggal: today,
+      anggotaId: member.id,
+      nta: member.nta,
+      nama: member.nama,
+      jk: member.jk,
+      jamMasuk: "-",
+      statusMasuk: jenisIzin,
+      jamPulang: "-",
+      statusPulang: jenisIzin,
+      keteranganIzin: ket
+    }, existing?.id || null);
+  };
+
+  window.kirimRekapWA = function(tipe) {
+    const today = getTodayStr();
+    const logs = state.presensi.filter(p => p.tanggal === today);
+    let pesan = `*LAPORAN PRESENSI ${tipe.toUpperCase()} PRAMUKA*\n`;
+    pesan += `Gudep ${state.settings.noGudep} - ${state.settings.namaPangkalan}\n`;
+    pesan += `Tanggal: ${today}\n\n`;
+
+    state.anggota.forEach((a, idx) => {
+      const p = logs.find(x => x.anggotaId === a.id);
+      if (tipe === "datang") {
+        const st = p ? `${p.jamMasuk} (${p.statusMasuk})` : "Belum Absen / Alpha";
+        pesan += `${idx + 1}. ${a.nama} - ${st}\n`;
+      } else {
+        const st = p && p.jamPulang ? `${p.jamPulang} (${p.statusPulang})` : (p?.statusMasuk === "Izin" || p?.statusMasuk === "Sakit" ? p.statusMasuk : "Belum Pulang");
+        pesan += `${idx + 1}. ${a.nama} - ${st}\n`;
+      }
+    });
+
+    pesan += `\n_Dikirim otomatis oleh Sistem Administrasi Pramuka SMKN 6 Jember_`;
+    const url = "https://api.whatsapp.com/send?text=" + encodeURIComponent(pesan);
+    window.open(url, "_blank");
+  };
+
+  // =========================================================================
+  // 6. AKSI FORM MODUL LAINNYA
+  // =========================================================================
+  window.simpanAnggota = async function(e) {
+    e.preventDefault();
+    const fileInput = document.getElementById("angFoto");
+    let fotoData = "";
+    if (fileInput.files && fileInput.files[0]) {
+      fotoData = await new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.readAsDataURL(fileInput.files[0]);
+      });
+    }
+    await saveData("anggota", "anggota", {
+      nta: document.getElementById("angNta").value.trim(),
+      nama: document.getElementById("angNama").value.trim(),
+      jk: document.getElementById("angJk").value,
+      kelas: document.getElementById("angKelas").value.trim(),
+      tingkatan: document.getElementById("angTingkatan").value,
+      noHpOrtu: document.getElementById("angHp").value.trim(),
+      foto: fotoData
+    });
+    e.target.reset();
+  };
+
+  window.simpanProker = async function(e) {
+    e.preventDefault();
+    await saveData("proker", "proker", {
+      namaKegiatan: document.getElementById("pkNama").value.trim(),
+      tanggalMulai: document.getElementById("pkTgl").value,
+      pj: document.getElementById("pkPj").value.trim(),
+      status: document.getElementById("pkStatus").value
+    });
+    e.target.reset();
+  };
+
+  window.simpanSuratKet = async function(e) {
+    e.preventDefault();
+    const angId = document.getElementById("skAnggota").value;
+    const member = state.anggota.find(a => a.id === angId);
+    if (!member) return;
+    const jenis = document.getElementById("skJenis").value;
+    const detail = document.getElementById("skDetail").value.trim();
+    const isi = state.settings.templateSurat
+      .replace(/{noGudep}/g, state.settings.noGudep)
+      .replace(/{namaPangkalan}/g, state.settings.namaPangkalan)
+      .replace(/{nama}/g, member.nama)
+      .replace(/{nta}/g, member.nta)
+      .replace(/{kelas}/g, member.kelas)
+      .replace(/{jenisSurat}/g, jenis)
+      .replace(/{detailTingkatan}/g, detail);
+
+    await saveData("surat_keterangan", "suratKet", {
+      nomorSurat: "SK/" + Date.now().toString().slice(-4) + "/18.101-18.102",
+      jenisSurat: jenis,
+      detailTingkatan: detail,
+      anggotaId: member.id,
+      namaAnggota: member.nama,
+      nta: member.nta,
+      tanggalPengajuan: getTodayStr(),
+      isiSuratCustom: isi
+    });
+    e.target.reset();
+  };
+
+  window.updateIsiSurat = async function(id) {
+    const val = document.getElementById("editIsi_" + id).value;
+    const item = state.suratKet.find(x => x.id === id);
+    if (!item) return;
+    await saveData("surat_keterangan", "suratKet", { ...item, isiSuratCustom: val }, id);
+  };
+
+  window.dow
